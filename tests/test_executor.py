@@ -110,3 +110,21 @@ def test_push_failed_paper_fills_anyway(tmp_path):
     ctx.notifier.fail_times = 4   # first try + 3 retries all fail
     out = run(Executor(ctx).handle(_msg()))
     assert out["status"] == "bought" and out["reason"] == "push failed"
+
+
+def test_executor_skips_falling_knife_and_writes_activity(tmp_path):
+    from agents.executor import Executor
+    from tests.fakes import MINT, add_coin, dex_view, make_ctx, run
+    import bus
+    ctx = make_ctx(tmp_path)
+    add_coin(ctx)
+    ctx.src.dex.views[MINT] = dex_view(changeH1=-25.0)
+    msg = {"scanner": {"mint": MINT, "liquidityUsd": 50000},
+           "auditor": {"passed": True},
+           "analyst": {"mint": MINT, "score": 88, "passed": True}}
+    bus.init()
+    out = run(Executor(ctx).handle(msg))
+    assert out["status"] == "skipped" and out["reason"] == "h1 -25.0%"
+    a = ctx.conn.execute("SELECT agent, title, subtitle, value FROM activity").fetchone()
+    assert tuple(a) == ("executor", "Rejected Frog", "Executor · h1 -25.0%", "Skipped")
+    assert ctx.conn.execute("SELECT status FROM signals").fetchone()[0] == "skipped"

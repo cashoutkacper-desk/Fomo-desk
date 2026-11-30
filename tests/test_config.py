@@ -8,7 +8,7 @@ import db
 
 def test_step10_count_and_defaults():
     step10 = [s for s in config.SPECS if s.step10]
-    assert len(step10) == 49   # scanner 7, auditor 8, analyst 6, rules 6, executor 7, risk 7, desk 8
+    assert len(step10) == 50   # scanner 7, auditor 8, analyst 7, rules 6, executor 7, risk 7, desk 8
     d = config.defaults()
     assert d["scanner.min_liquidity_usd"] == 40000 and d["risk.stop_pct"] == 6 and d["mode"] == "PAPER"
     assert d["executor.min_ticket_usd"] == 47.50 and d["paper_start_stack"] == 200

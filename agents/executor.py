@@ -15,6 +15,7 @@ import config
 import logutil
 from links import coin_url
 from notifier import callback_button, fomo_button
+from agents.analyst import falling_knife_reason
 from runtime import Ctx, coin_label, local_hhmm, money
 
 log = logutil.get("executor")
@@ -84,6 +85,15 @@ class Executor:
             log.info(f"{mint}\tdex_error\t{type(e).__name__}")
             dex = {}
         price, liq = dex.get("priceUsd"), dex.get("liquidityUsd")
+        knife = falling_knife_reason(dex, cfg)
+        if knife:
+            ts = ctx.now_iso()
+            conn.execute(
+                "INSERT INTO activity(ts, kind, mint, agent, title, subtitle, value) VALUES (?,?,?,?,?,?,?)",
+                (ts, "rejected", mint, "executor", f"Rejected {coin_label(conn, mint)}",
+                 f"Executor · {knife}", "Skipped"),
+            )
+            conn.commit()
         sz = size_ticket(stack, free, liq, cfg)
         out = {"agent": "executor", "mint": mint, "signalPrice": price, "sizeUsd": sz["size"],
                "stackPct": round(sz["size"] / stack * 100, 2) if stack else None, "link": link,
@@ -102,6 +112,8 @@ class Executor:
             bus.publish("signal", {k: v for k, v in out.items() if not k.startswith("_")})
             return out
 
+        if knife:
+            return await skip(knife)
         if not price:
             return await skip("no price")
         if sz["skip"]:

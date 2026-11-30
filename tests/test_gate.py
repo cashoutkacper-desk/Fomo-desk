@@ -6,7 +6,7 @@ import pytest
 
 import bus
 import config
-from agents.analyst import Analyst, build_state, gate, rules_answers
+from agents.analyst import Analyst, build_state, falling_knife_reason, gate, rules_answers
 from tests.fakes import MINT, add_coin, dex_view, make_ctx, run
 
 CFG = config.defaults()
@@ -158,3 +158,37 @@ def test_rules_mode_at_threshold_passes(tmp_path):
     out = run(an.handle(_msg()))
     assert out["answers"] == {"alive_6h": 0.7, "organic": 0.65, "flush": 1.0, "chase": 0.3}
     assert out["passed"] and out["score"] == 76 and out["model"] == "rules"
+
+
+def test_falling_knife_reason_floor():
+    cfg = {**CFG, "analyst.min_h1_change_pct": -20.0}
+    assert falling_knife_reason(dex_view(changeH1=-20), cfg) is None          # at the floor: kept
+    assert falling_knife_reason(dex_view(changeH1=-20.01), cfg) == "h1 -20.0%"
+    assert falling_knife_reason(dex_view(changeH1=-41.13), cfg) == "h1 -41.1%"
+    assert falling_knife_reason(dex_view(changeH1=9.2), cfg) is None
+    assert falling_knife_reason({"changeH1": None}, cfg) is None
+    assert falling_knife_reason(None, cfg) is None
+
+
+def test_min_h1_setting_and_alias():
+    assert config.desk_default("analyst.min_h1_change_pct") == -20
+    assert config.resolve_key("min_h1") == "analyst.min_h1_change_pct"
+    assert config.resolve_key("falling_knife") == "analyst.min_h1_change_pct"
+
+
+def test_rules_mode_rejects_falling_knife_and_writes_activity(tmp_path):
+    """A coin already down more than 20% in 1h is skipped with a visible Activity reason."""
+    ctx, an = _analyst(tmp_path, "rules", volumeH1=50000, buysH1=300, changeH1=-41.13, changeM5=-6,
+                       buysM5=9, sellsM5=1)
+    out = run(an.handle(_msg()))
+    assert out["passed"] is False and out["failed"] == ["h1 -41.1%"] and out["score"] == 0
+    assert _activity(ctx) == [("Rejected Frog", "Analyst (rules) · h1 -41.1%", "Skipped")]
+    row = ctx.conn.execute("SELECT pass, reason, score FROM verdicts").fetchone()
+    assert tuple(row) == (0, "h1 -41.1%", 0)
+
+
+def test_h1_exactly_at_floor_can_still_pass_rules(tmp_path):
+    ctx, an = _analyst(tmp_path, "rules", volumeH1=50000, buysH1=300, changeH1=-20,
+                       changeM5=-6, buysM5=9, sellsM5=1)
+    out = run(an.handle(_msg()))
+    assert out["passed"] is True and out["failed"] == []

@@ -85,6 +85,8 @@ SPECS: tuple[Spec, ...] = (
     _s("analyst.min_organic", "analyst", 0.65, "float", 0, 1),
     _s("analyst.max_chase", "analyst", 0.30, "float", 0, 1),
     _s("analyst.min_score", "analyst", 70, "int", 0, 100),
+    # falling-knife floor (Kacper Nov 30): 1h change below this at decision time is a reject
+    _s("analyst.min_h1_change_pct", "analyst", -20.0, "float", -90, 50),
     _s("analyst.timeout_s", "analyst", 10.0, "float", 2, 60),
     _s("analyst.max_state_chars", "analyst", 3000, "int", 500, 20_000, step10=False),
     _s("analyst.retry_delay_s", "analyst", 2.0, "float", 0, 30, step10=False),
@@ -149,6 +151,8 @@ ALIASES = {
     "liquidity": "scanner.min_liquidity_usd",
     "min_score": "analyst.min_score",
     "score": "analyst.min_score",
+    "min_h1": "analyst.min_h1_change_pct",
+    "falling_knife": "analyst.min_h1_change_pct",
     "stack": "live_stack",
     "analyst_mode": "analyst_mode",
 }

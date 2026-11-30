@@ -105,6 +105,20 @@ def gate(a: dict[str, float], cfg: dict) -> tuple[int, bool, list[str]]:
     return score, not failed, failed
 
 
+def falling_knife_reason(dex: dict | None, cfg: dict) -> str | None:
+    """1h price change below analyst.min_h1_change_pct (default -20): a falling knife.
+    No changeH1 number: leave it to the other gates (missing Dex is 'no answer')."""
+    if not dex or dex.get("changeH1") is None:
+        return None
+    try:
+        h1 = float(dex["changeH1"])
+    except (TypeError, ValueError):
+        return None
+    if h1 < cfg["analyst.min_h1_change_pct"] - 1e-9:
+        return f"h1 {h1:.1f}%"
+    return None
+
+
 def bundled_count(auditor: dict) -> int:
     for l in auditor.get("layers", []):
         if l["n"] == 7 and l.get("pass") is not None:
@@ -179,6 +193,8 @@ class Analyst:
         answers, model, tokens, reason = None, "rules" if rules else "", 0, None
         if dex is None:
             reason = "no answer"  # no fresh DexScreener read = no state
+        elif (knife := falling_knife_reason(dex, cfg)):
+            reason = knife        # do not score a coin already down more than the floor
         elif rules:
             answers = rules_answers(dex, bundled_count(aud), cfg)
         else:
